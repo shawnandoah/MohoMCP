@@ -68,9 +68,32 @@ end
 -- Module loading
 -- **************************************************
 
-local function loadModules(baseDir)
-	if MohoMCP_Server.isLoaded then
+--- Clear cached moho_mcp.* modules from package.loaded so a subsequent
+--- loadModules() call re-runs the source files. Used by Stop/Start to
+--- hot-reload plugin edits without requiring a full Moho restart.
+local function clearLoadedModules()
+	local prefix = "moho_mcp"
+	local toClear = {}
+	for k, _ in pairs(package.loaded) do
+		if type(k) == "string" and (k == prefix or k:sub(1, #prefix + 1) == prefix .. ".") then
+			toClear[#toClear + 1] = k
+		end
+	end
+	for _, k in ipairs(toClear) do
+		package.loaded[k] = nil
+	end
+	-- Also clear the json module so a bundled update is picked up
+	package.loaded["json"] = nil
+end
+
+local function loadModules(baseDir, forceReload)
+	if MohoMCP_Server.isLoaded and not forceReload then
 		return true
+	end
+
+	if forceReload then
+		clearLoadedModules()
+		MohoMCP_Server.isLoaded = false
 	end
 
 	setupPackagePath(baseDir)
@@ -224,9 +247,15 @@ function MohoMCP_Server:Run(moho)
 		MohoMCP_Server.BASE_DIR = getScriptDir()
 	end
 
-	-- Load modules on first run
-	if not MohoMCP_Server.isLoaded then
-		local loaded = loadModules(MohoMCP_Server.BASE_DIR)
+	-- Hot-reload modules on every server (re)start so plugin edits take
+	-- effect via Stop+Start, without requiring a full Moho restart.
+	-- On first run, this is the initial load; on subsequent starts after a
+	-- Stop, the cached package.loaded entries are cleared and re-required.
+	local srvRunning = MohoMCP_Server.server and MohoMCP_Server.server.isRunning() or false
+	local needLoad = not MohoMCP_Server.isLoaded or not srvRunning
+	if needLoad then
+		local force = MohoMCP_Server.isLoaded -- force reload if we're starting after a previous stop
+		local loaded = loadModules(MohoMCP_Server.BASE_DIR, force)
 		if not loaded then
 			LM.GUI.Alert(LM.GUI.ALERT_WARNING,
 				"MohoMCP failed to load modules.",
