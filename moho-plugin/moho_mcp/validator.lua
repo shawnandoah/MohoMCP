@@ -20,6 +20,7 @@ local allowedMethods = {
     -- Phase 2: Write tools
     ["bone.setTransform"]             = true,
     ["bone.selectBone"]               = true,
+    ["bone.setParent"]                = true,
     ["layer.setTransform"]            = true,
     ["layer.setVisibility"]           = true,
     ["layer.setOpacity"]              = true,
@@ -76,6 +77,11 @@ local paramSchemas = {
     ["bone.selectBone"]        = {
         { name = "layerId", type = "number" },
         { name = "boneId",  type = "number" },
+    },
+    ["bone.setParent"]         = {
+        { name = "layerId",  type = "number" },
+        { name = "boneId",   type = "number" },
+        { name = "parentId", type = "number" },
     },
     ["layer.setTransform"]     = {
         { name = "layerId", type = "number" },

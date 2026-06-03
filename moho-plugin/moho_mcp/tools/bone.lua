@@ -302,6 +302,88 @@ function bone.setTransform(moho, params)
     }
 end
 
+--- Re-parent a bone to a new parent bone in the same skeleton.
+-- Pass parentId = -1 to make the bone a root bone.
+-- @param moho  The global ScriptInterface object
+-- @param params table  Must contain layerId, boneId, parentId
+-- @return table|nil  Confirmation on success
+-- @return string|nil  An error message on failure
+function bone.setParent(moho, params)
+    if not params then
+        return nil, "Missing parameters"
+    end
+    if params.layerId == nil then
+        return nil, "Missing required parameter: layerId"
+    end
+    if params.boneId == nil then
+        return nil, "Missing required parameter: boneId"
+    end
+    if params.parentId == nil then
+        return nil, "Missing required parameter: parentId"
+    end
+    if type(params.parentId) ~= "number" then
+        return nil, "parentId must be a number (-1 for root, or a valid bone index)"
+    end
+
+    local b, skel, err = getBone(moho, params.layerId, params.boneId)
+    if not b then
+        return nil, err
+    end
+
+    local count = skel:CountBones()
+
+    -- Validate parentId range
+    if params.parentId ~= -1 then
+        if params.parentId < 0 or params.parentId >= count then
+            return nil, "parentId " .. tostring(params.parentId)
+                .. " out of range (use -1 for root, or 0.." .. tostring(count - 1) .. ")"
+        end
+        if params.parentId == params.boneId then
+            return nil, "A bone cannot be its own parent"
+        end
+        -- Prevent cycles: walk up from prospective parent; boneId must not appear
+        local cur = params.parentId
+        local guard = 0
+        while cur ~= -1 and guard < count do
+            if cur == params.boneId then
+                return nil, "Reparent would create a cycle (bone " .. tostring(params.boneId)
+                    .. " is an ancestor of bone " .. tostring(params.parentId) .. ")"
+            end
+            local pOk, pBone = pcall(function() return skel:Bone(cur) end)
+            if not pOk or not pBone then break end
+            cur = pBone.fParent or -1
+            guard = guard + 1
+        end
+    end
+
+    local lyr = getLayerById(moho, params.layerId)
+    moho.document:PrepUndo(lyr)
+
+    local oldParent = b.fParent
+
+    local ok, setErr = pcall(function()
+        b.fParent = params.parentId
+    end)
+    if not ok then
+        return nil, "Failed to set parent: " .. tostring(setErr)
+    end
+
+    -- Best-effort matrix refresh and UI update — pcall in case API names differ
+    pcall(function() skel:UpdateBoneMatrix(params.boneId) end)
+    pcall(function() skel:UpdateAllBoneMatrices() end)
+    pcall(function() moho:UpdateUI() end)
+
+    moho.document:SetDirty()
+
+    return {
+        success     = true,
+        layerId     = params.layerId,
+        boneId      = params.boneId,
+        oldParentId = oldParent,
+        newParentId = params.parentId,
+    }
+end
+
 --- Select a bone in the UI.
 -- @param moho  The global ScriptInterface object
 -- @param params table  Must contain layerId and boneId

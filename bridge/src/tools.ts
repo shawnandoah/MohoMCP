@@ -341,6 +341,34 @@ export function registerTools(server: McpServer, client: MohoClient): void {
     },
   );
 
+  // 12b. bone.setParent — Re-parent a bone to a different parent (or to root)
+  server.tool(
+    "bone_setParent",
+    "Re-parent a bone to a different parent bone in the same skeleton. Pass parentId = -1 to make the bone a root bone. Prevents cycles and out-of-range parents. Use to restructure a rig after bones have been created — e.g., move eye bones under cap_bone so they inherit cap motion.",
+    {
+      layerId: z.number().describe("The numeric ID of the bone layer"),
+      boneId: z.number().describe("The 0-based bone index to re-parent"),
+      parentId: z
+        .number()
+        .describe(
+          "The 0-based bone index of the new parent, or -1 to make the bone a root bone",
+        ),
+    },
+    async ({ layerId, boneId, parentId }) => {
+      try {
+        await ensureConnected(client);
+        const result = await client.sendRequest("bone.setParent", {
+          layerId,
+          boneId,
+          parentId,
+        });
+        return successContent(result);
+      } catch (err) {
+        return errorContent(err);
+      }
+    },
+  );
+
   // 13. animation.setKeyframe — Set a keyframe value on any animation channel
   server.tool(
     "animation_setKeyframe",
